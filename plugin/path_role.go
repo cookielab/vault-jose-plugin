@@ -44,6 +44,11 @@ in addition to the standard registered claims configured directly on the role (i
 		Default:     false,
 	},
 
+	"signing_kid": {
+		Type:        framework.TypeString,
+		Description: "The kid of the key that signs tokens. Defaults to the key set's active_kid.",
+	},
+
 	"iss": {Type: framework.TypeString, Description: "Issuer"},
 	"sub": {Type: framework.TypeString, Description: "Subject"},
 	"aud": {Type: framework.TypeString, Description: "Audience"},
@@ -211,6 +216,20 @@ func (backend *JwtBackend) createRole(ctx context.Context, req *logical.Request,
 		return logical.ErrorResponse("key_set is required"), nil
 	}
 	role.KeySet = keySet.(string)
+
+	role.SigningKID, _ = data.Get("signing_kid").(string)
+	if role.SigningKID != "" {
+		keySetEntry, err := backend.getKeySetEntry(ctx, req.Storage, role.KeySet)
+		if err != nil {
+			return nil, err
+		}
+		if keySetEntry == nil {
+			return logical.ErrorResponse(fmt.Sprintf("key set %q does not exist", role.KeySet)), nil
+		}
+		if _, err := role.signingKey(keySetEntry); err != nil {
+			return logical.ErrorResponse(err.Error()), nil
+		}
+	}
 
 	role.TokenTTL = getDurationOrDefault(data, "token_ttl", config.Lease)
 	role.MaxTokenTTL = getDurationOrDefault(data, "max_token_ttl", config.LeaseMax)

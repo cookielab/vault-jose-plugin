@@ -440,6 +440,7 @@ func (backend *JwtBackend) pathReadKeyFromKeySet(ctx context.Context, req *logic
 	}
 
 	return &logical.Response{Data: map[string]interface{}{
-		"jwk": keyBytes,
+		"jwk":  keyBytes,
+		"jwks": keySet.publicJWKS(),
 	}}, nil
 }
