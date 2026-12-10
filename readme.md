@@ -112,6 +112,37 @@ vault write jwt-issuer/jwt/validate/my-app token="$TOKEN"
 The public keys of a key set are readable at `jwt-issuer/jwks/<key set>`, which
 is what the `iss` claim above points at.
 
+## Key rotation and Ed25519
+
+`alg=EdDSA` generates an Ed25519 key (`kty: OKP`, `crv: Ed25519`). A key set
+holds any mix of keys; `kid` is unique within the set.
+
+Reading `jwks/<key set>/<kid>` returns `jwk` (that one public key, base64 JSON,
+as before) and `jwks` (`{"keys": [...]}` with every public key in the set).
+
+A role signs with its key set's `active_kid`, or with `signing_kid` when the
+role sets one. A role write replaces the whole role, so send the full
+definition each time. The one exception is `signing_kid`: it is kept when the
+write omits it, and `signing_kid=""` clears it.
+
+Deleting a key that a role still signs with (through `signing_kid`, or through
+`active_kid` for roles without one) is refused, and the error lists the roles.
+
+Rollout from RSA to Ed25519:
+
+```sh
+# 1. publish both, keep signing with RSA
+vault write jwt-issuer/jwks/my-app/ed alg=EdDSA use=sig
+# wait longer than the verifiers' JWKS cache TTL
+# 2. switch signing per role; to roll back, set signing_kid back to the RSA kid
+vault write jwt-issuer/roles/my-app @role.json signing_kid=ed
+#    or for every role of the key set at once
+vault write jwt-issuer/jwks/my-app active_kid=ed
+# 3. once the longest-lived RSA token has expired, drop the RSA key
+#    (refused while any role still signs with it)
+vault delete jwt-issuer/jwks/my-app/my-app
+```
+
 ## Behaviour differences from upstream
 
 Token parsing now accepts only the signature algorithms declared by the keys in

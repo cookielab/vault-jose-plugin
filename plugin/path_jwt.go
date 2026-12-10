@@ -107,12 +107,12 @@ func (backend *JwtBackend) pathJwtIssue(ctx context.Context, req *logical.Reques
 		tokenEntry.TTL = roleEntry.MaxTokenTTL
 	}
 
-	activeKey, err := keySetEntry.GetActiveKey()
+	signingKey, err := roleEntry.signingKey(keySetEntry)
 	if err != nil {
 		return logical.ErrorResponse(err.Error()), nil
 	}
 
-	token, err := backend.createToken(tokenEntry, *roleEntry, activeKey)
+	token, err := backend.createToken(tokenEntry, *roleEntry, signingKey)
 
 	if err != nil {
 		return logical.ErrorResponse(fmt.Sprintf("Error creating token, %#v", err)), err

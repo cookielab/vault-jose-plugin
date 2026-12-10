@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto"
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
@@ -12,9 +13,10 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
-	"golang.org/x/crypto/ed25519"
 	jose "github.com/go-jose/go-jose/v4"
 
 	"github.com/hashicorp/vault/sdk/logical"
@@ -78,6 +80,18 @@ func (k *KeySetStorageEntry) GetPublicKey(kid string) jose.JSONWebKey {
 	}
 
 	return jose.JSONWebKey{}
+}
+
+// publicJWKS returns {"keys": [...]} with the public half of every asymmetric
+// key in the set, ordered by kid.
+func (k *KeySetStorageEntry) publicJWKS() map[string]interface{} {
+	keys := []jose.JSONWebKey{}
+	for _, kid := range slices.Sorted(maps.Keys(k.Keys)) {
+		if key := k.GetPublicKey(kid); key.Valid() && key.IsPublic() {
+			keys = append(keys, key)
+		}
+	}
+	return map[string]interface{}{"keys": keys}
 }
 
 func (k *KeySetStorageEntry) SetActiveKID(kid string) error {

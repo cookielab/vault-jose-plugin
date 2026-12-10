@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/fatih/structs"
+	jose "github.com/go-jose/go-jose/v4"
 	"github.com/hashicorp/vault/sdk/logical"
 )
 
@@ -22,6 +23,9 @@ type RoleStorageEntry struct {
 
 	// The name of the key set this role will use to sign/encrypt tokens.
 	KeySet string `json:"key_set" structs:"key_set" mapstructure:"key_set"`
+
+	// The kid of the key that signs tokens. Empty means the key set's active_kid.
+	SigningKID string `json:"signing_kid" structs:"signing_kid" mapstructure:"signing_kid"`
 
 	// The default TTL (in seconds) for tokens created through this role.
 	TokenTTL time.Duration `json:"token_ttl" structs:"token_ttl" mapstructure:"token_ttl"`
@@ -51,7 +55,23 @@ func (r RoleStorageEntry) ToMap() map[string]interface{} {
 	delete(roleDetails, "role_id")
 	roleDetails["token_ttl"] = r.TokenTTL.Seconds()
 	roleDetails["max_token_ttl"] = r.MaxTokenTTL.Seconds()
+	if r.SigningKID == "" {
+		// keep the read output of roles that predate signing_kid unchanged
+		delete(roleDetails, "signing_kid")
+	}
 	return roleDetails
+}
+
+// signingKey returns the key this role signs with.
+func (r RoleStorageEntry) signingKey(keySet *KeySetStorageEntry) (jose.JSONWebKey, error) {
+	if r.SigningKID == "" {
+		return keySet.GetActiveKey()
+	}
+	key, ok := keySet.Keys[r.SigningKID]
+	if !ok {
+		return key, fmt.Errorf("signing key %q is not in key set %q", r.SigningKID, keySet.Name)
+	}
+	return key, nil
 }
 
 // roleSave will persist the role in the data store
@@ -102,4 +122,33 @@ func (backend *JwtBackend) getRoleEntry(ctx context.Context, storage logical.Sto
 	}
 
 	return &result, nil
+}
+
+// rolesSigningWith returns the names of the roles that sign with key kid of
+// key set keySetName, either through signing_kid or through the key set's
+// active_kid when the role has no signing_kid.
+func (backend *JwtBackend) rolesSigningWith(ctx context.Context, storage logical.Storage, keySet *KeySetStorageEntry, keySetName, kid string) ([]string, error) {
+	names, err := storage.List(ctx, "role/")
+	if err != nil {
+		return nil, err
+	}
+
+	var users []string
+	for _, name := range names {
+		role, err := backend.getRoleEntry(ctx, storage, name)
+		if err != nil {
+			return nil, err
+		}
+		if role == nil || !strings.EqualFold(role.KeySet, keySetName) {
+			continue
+		}
+		signingKID := role.SigningKID
+		if signingKID == "" {
+			signingKID = keySet.ActiveKID
+		}
+		if signingKID == kid {
+			users = append(users, role.Name)
+		}
+	}
+	return users, nil
 }
