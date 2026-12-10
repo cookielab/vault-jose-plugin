@@ -125,4 +125,44 @@ var _ = Describe("key rollout", func() {
 	It("refuses a signing key that is not in the key set", func() {
 		Expect(writeRole(map[string]interface{}{"signing_kid": "nope"})).To(HaveLogicalError())
 	})
+
+	It("keeps signing_kid when a role update omits it", func() {
+		Expect(createSigningKeyForAlg(b, storage, "app", "ed", "EdDSA")).ToNot(HaveLogicalError())
+		Expect(writeRole(map[string]interface{}{"signing_kid": "ed"})).ToNot(HaveLogicalError())
+
+		Expect(writeRole(map[string]interface{}{"sub": "changed"})).ToNot(HaveLogicalError())
+		Expect(do(logical.ReadOperation, "roles/app", nil).Data).To(HaveKeyWithValue("signing_kid", "ed"))
+		_, sig := issue()
+		Expect(header(sig)).To(Equal([]string{"EdDSA", "ed"}))
+
+		By("clearing it explicitly")
+		Expect(writeRole(map[string]interface{}{"signing_kid": ""})).ToNot(HaveLogicalError())
+		Expect(do(logical.ReadOperation, "roles/app", nil).Data).ToNot(HaveKey("signing_kid"))
+		_, sig = issue()
+		Expect(header(sig)).To(Equal([]string{"RS256", "rsa"}))
+	})
+
+	It("refuses to delete a key a role still signs with", func() {
+		Expect(createSigningKeyForAlg(b, storage, "app", "ed", "EdDSA")).ToNot(HaveLogicalError())
+
+		deleteKey := func(kid string) (*logical.Response, error) {
+			return b.HandleRequest(context.Background(), &logical.Request{
+				Operation: logical.DeleteOperation, Path: "jwks/app/" + kid, Storage: storage,
+			})
+		}
+
+		By("through the key set's active_kid")
+		Expect(deleteKey("rsa")).To(HaveLogicalError())
+
+		By("through signing_kid")
+		Expect(writeRole(map[string]interface{}{"signing_kid": "ed"})).ToNot(HaveLogicalError())
+		Expect(deleteKey("ed")).To(HaveLogicalError())
+		Expect(do(logical.ReadOperation, "jwks/app/ed", nil).Data).To(HaveKey("jwk"))
+
+		By("allowing a key no role signs with")
+		Expect(deleteKey("rsa")).ToNot(HaveLogicalError())
+		verifierKID = "ed"
+		_, sig := issue()
+		Expect(header(sig)).To(Equal([]string{"EdDSA", "ed"}))
+	})
 })

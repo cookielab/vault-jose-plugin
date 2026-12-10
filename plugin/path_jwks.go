@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/hashicorp/vault/sdk/framework"
 
@@ -399,6 +400,16 @@ func (backend *JwtBackend) pathDeleteKeyFromKeySet(ctx context.Context, req *log
 	}
 
 	kid := data.Get("kid").(string)
+
+	roles, err := backend.rolesSigningWith(ctx, req.Storage, key, name, kid)
+	if err != nil {
+		return nil, err
+	}
+	if len(roles) > 0 {
+		return logical.ErrorResponse(fmt.Sprintf(
+			"key %q still signs tokens for roles %s; point their signing_kid (or the key set's active_kid) at another key first",
+			kid, strings.Join(roles, ", "))), nil
+	}
 
 	key.RemoveKey(kid)
 

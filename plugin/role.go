@@ -123,3 +123,32 @@ func (backend *JwtBackend) getRoleEntry(ctx context.Context, storage logical.Sto
 
 	return &result, nil
 }
+
+// rolesSigningWith returns the names of the roles that sign with key kid of
+// key set keySetName, either through signing_kid or through the key set's
+// active_kid when the role has no signing_kid.
+func (backend *JwtBackend) rolesSigningWith(ctx context.Context, storage logical.Storage, keySet *KeySetStorageEntry, keySetName, kid string) ([]string, error) {
+	names, err := storage.List(ctx, "role/")
+	if err != nil {
+		return nil, err
+	}
+
+	var users []string
+	for _, name := range names {
+		role, err := backend.getRoleEntry(ctx, storage, name)
+		if err != nil {
+			return nil, err
+		}
+		if role == nil || !strings.EqualFold(role.KeySet, keySetName) {
+			continue
+		}
+		signingKID := role.SigningKID
+		if signingKID == "" {
+			signingKID = keySet.ActiveKID
+		}
+		if signingKID == kid {
+			users = append(users, role.Name)
+		}
+	}
+	return users, nil
+}

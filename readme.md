@@ -122,7 +122,11 @@ as before) and `jwks` (`{"keys": [...]}` with every public key in the set).
 
 A role signs with its key set's `active_kid`, or with `signing_kid` when the
 role sets one. A role write replaces the whole role, so send the full
-definition each time.
+definition each time. The one exception is `signing_kid`: it is kept when the
+write omits it, and `signing_kid=""` clears it.
+
+Deleting a key that a role still signs with (through `signing_kid`, or through
+`active_kid` for roles without one) is refused, and the error lists the roles.
 
 Rollout from RSA to Ed25519:
 
@@ -135,6 +139,7 @@ vault write jwt-issuer/roles/my-app @role.json signing_kid=ed
 #    or for every role of the key set at once
 vault write jwt-issuer/jwks/my-app active_kid=ed
 # 3. once the longest-lived RSA token has expired, drop the RSA key
+#    (refused while any role still signs with it)
 vault delete jwt-issuer/jwks/my-app/my-app
 ```
 

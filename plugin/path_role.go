@@ -46,7 +46,7 @@ in addition to the standard registered claims configured directly on the role (i
 
 	"signing_kid": {
 		Type:        framework.TypeString,
-		Description: "The kid of the key that signs tokens. Defaults to the key set's active_kid.",
+		Description: "The kid of the key that signs tokens. Defaults to the key set's active_kid. Kept on update when omitted; set to \"\" to clear.",
 	},
 
 	"iss": {Type: framework.TypeString, Description: "Issuer"},
@@ -217,7 +217,12 @@ func (backend *JwtBackend) createRole(ctx context.Context, req *logical.Request,
 	}
 	role.KeySet = keySet.(string)
 
-	role.SigningKID, _ = data.Get("signing_kid").(string)
+	// signing_kid is kept when the field is omitted, so a role update that
+	// does not know about it cannot silently switch the role back to the
+	// key set's active_kid. Send signing_kid="" to clear it.
+	if signingKID, ok := data.GetOk("signing_kid"); ok {
+		role.SigningKID = signingKID.(string)
+	}
 	if role.SigningKID != "" {
 		keySetEntry, err := backend.getKeySetEntry(ctx, req.Storage, role.KeySet)
 		if err != nil {
