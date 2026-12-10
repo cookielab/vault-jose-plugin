@@ -38,7 +38,7 @@ func (k *KeySetStorageEntry) ToMap() map[string]interface{} {
 
 func (k *KeySetStorageEntry) AddKey(toAdd jose.JSONWebKey) error {
 
-	if !toAdd.Valid() && toAdd.Algorithm[0:2]!="HS" {
+	if !toAdd.Valid() && !strings.HasPrefix(toAdd.Algorithm, "HS") {
 		return errors.New("key was invalid")
 	}
 

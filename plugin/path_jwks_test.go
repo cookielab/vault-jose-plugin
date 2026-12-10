@@ -1,6 +1,8 @@
 package josejwt_test
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"path"
@@ -74,6 +76,46 @@ var _ = Describe("/keysets", func() {
 				testAccListKeysInKeySet(keySetName, keyID),
 				testAccReadPublicKey(keySetName, keyID),
 				testAccReadJWKS(keySetName, 1),
+			},
+		})
+	})
+
+	It("should import a key from JWK", func() {
+		_, priv, err := ed25519.GenerateKey(rand.Reader)
+		if err != nil {
+			panic(err)
+		}
+		jwk, err := jose.JSONWebKey{Key: priv, Algorithm: "EdDSA", Use: "sig"}.MarshalJSON()
+		if err != nil {
+			panic(err)
+		}
+
+		logicaltest.Test(GinkgoT(), logicaltest.TestCase{
+			Factory: testingFactory,
+			Steps: []logicaltest.TestStep{
+				testAccCreateKeySet("set"),
+				testAccAddKeyToSet("set", "ed", "", "", "jwk", jwk),
+				testAccReadPublicKey("set", "ed"),
+				testAccReadJWKS("set", 1),
+			},
+		})
+	})
+
+	It("should reject a JWK without alg instead of panicking", func() {
+		step := testAccAddKeyToSet("set", "oct", "", "", "jwk", []byte(`{"kty":"oct","k":"c2VjcmV0"}`))
+		step.ErrorOk = true
+		step.Check = func(resp *logical.Response) error {
+			if resp == nil || !resp.IsError() {
+				return errors.New("expected an error response")
+			}
+			return nil
+		}
+
+		logicaltest.Test(GinkgoT(), logicaltest.TestCase{
+			Factory: testingFactory,
+			Steps: []logicaltest.TestStep{
+				testAccCreateKeySet("set"),
+				step,
 			},
 		})
 	})

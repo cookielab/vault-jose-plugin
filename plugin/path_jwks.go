@@ -319,10 +319,10 @@ func (backend *JwtBackend) pathAddKeyToKeySet(ctx context.Context, req *logical.
 	alg := data.Get("alg").(string)
 	use := data.Get("use").(string)
 
-	if jwtRaw, ok := data.GetOk("jwt"); ok {
+	if jwkRaw, ok := data.GetOk("jwk"); ok {
 
-		if err := jsonWebKey.UnmarshalJSON([]byte(jwtRaw.(string))); err != nil {
-			return logical.ErrorResponse(fmt.Sprintf("invalid jwt: %s", err)), nil
+		if err := jsonWebKey.UnmarshalJSON([]byte(jwkRaw.(string))); err != nil {
+			return logical.ErrorResponse(fmt.Sprintf("invalid jwk: %s", err)), nil
 		}
 
 		jsonWebKey.KeyID = kid
