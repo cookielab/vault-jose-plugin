@@ -18,7 +18,7 @@ stands. This fork moves to a supported dependency set.
 
 ## Requirements
 
-- Go 1.25.7 or newer, required by `hashicorp/vault/sdk`
+- Go 1.27 or newer, required by `crypto/mldsa`
 
 ## Building
 
@@ -32,7 +32,7 @@ to cross-compile.
 Without a local Go toolchain:
 
 ```sh
-docker run --rm -v "$PWD":/src -w /src golang:1.25 \
+docker run --rm -v "$PWD":/src -w /src golang:1.27 \
   sh -c 'CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags "-s -w" -o build/jose-plugin .'
 ```
 
@@ -142,6 +142,18 @@ vault write jwt-issuer/jwks/my-app active_kid=ed
 #    (refused while any role still signs with it)
 vault delete jwt-issuer/jwks/my-app/my-app
 ```
+
+## ML-DSA (post-quantum)
+
+`alg=ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87` generates an ML-DSA key (RFC 9964,
+`kty: AKP`). Signing and validation work like any other `alg`.
+
+- Put ML-DSA keys in their own key set. Verifiers with an older JOSE library
+  reject the whole JWKS when it contains an `AKP` key, and a plugin build
+  before this one cannot load a key set that holds one, so a downgrade would
+  break every key in that set.
+- Tokens are big: about 3.3 KB for ML-DSA-44 and 4.5 KB for ML-DSA-65, against
+  under 0.5 KB for RS256. Check cookie and header size limits on the way.
 
 ## Behaviour differences from upstream
 

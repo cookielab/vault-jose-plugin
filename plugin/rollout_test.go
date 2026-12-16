@@ -19,8 +19,8 @@ var _ = Describe("key rollout", func() {
 	var (
 		b       logical.Backend
 		storage logical.Storage
-		// the kid in the URL verifiers read the JWKS from
-		verifierKID string
+		// the key set and kid in the URL verifiers read the JWKS from
+		verifierSet, verifierKID string
 	)
 
 	do := func(op logical.Operation, path string, data map[string]interface{}) *logical.Response {
@@ -46,18 +46,18 @@ var _ = Describe("key rollout", func() {
 		Expect(resp, err).ToNot(HaveLogicalError())
 		token := resp.Data["token"].(string)
 
-		raw, err := json.Marshal(do(logical.ReadOperation, "jwks/app/"+verifierKID, nil).Data["jwks"])
+		raw, err := json.Marshal(do(logical.ReadOperation, "jwks/"+verifierSet+"/"+verifierKID, nil).Data["jwks"])
 		Expect(err).ToNot(HaveOccurred())
 		var jwks jose.JSONWebKeySet
 		Expect(json.Unmarshal(raw, &jwks)).To(Succeed())
 
-		parsed, err := jwt.ParseSigned(token, []jose.SignatureAlgorithm{jose.RS256, jose.EdDSA})
+		parsed, err := jwt.ParseSigned(token, []jose.SignatureAlgorithm{jose.RS256, jose.EdDSA, jose.MLDSA65})
 		Expect(err).ToNot(HaveOccurred())
 		keys := jwks.Key(parsed.Headers[0].KeyID)
 		Expect(keys).To(HaveLen(1))
 		Expect(parsed.Claims(keys[0], &jwt.Claims{})).To(Succeed())
 
-		sig, err := jose.ParseSigned(token, []jose.SignatureAlgorithm{jose.RS256, jose.EdDSA})
+		sig, err := jose.ParseSigned(token, []jose.SignatureAlgorithm{jose.RS256, jose.EdDSA, jose.MLDSA65})
 		Expect(err).ToNot(HaveOccurred())
 		return token, sig
 	}
@@ -72,7 +72,7 @@ var _ = Describe("key rollout", func() {
 
 	BeforeEach(func() {
 		b, storage = getTestBackend()
-		verifierKID = "rsa"
+		verifierSet, verifierKID = "app", "rsa"
 		Expect(createSigningKeyForAlg(b, storage, "app", "rsa", "RS256")).ToNot(HaveLogicalError())
 		Expect(writeRole(nil)).ToNot(HaveLogicalError())
 	})
@@ -120,6 +120,21 @@ var _ = Describe("key rollout", func() {
 		Expect(header(sig)).To(Equal([]string{"EdDSA", "ed"}))
 		Expect(valid(rsaToken)).To(BeFalse())
 		Expect(valid(edToken)).To(BeTrue())
+	})
+
+	It("signs with ML-DSA from its own key set", func() {
+		Expect(createSigningKeyForAlg(b, storage, "pq", "ml", "ML-DSA-65")).ToNot(HaveLogicalError())
+		Expect(writeRole(map[string]interface{}{"key_set": "pq"})).ToNot(HaveLogicalError())
+		verifierSet, verifierKID = "pq", "ml"
+
+		raw, err := json.Marshal(do(logical.ReadOperation, "jwks/pq/ml", nil).Data["jwks"])
+		Expect(err).ToNot(HaveOccurred())
+		Expect(string(raw)).To(ContainSubstring(`"kty":"AKP"`))
+		Expect(string(raw)).ToNot(ContainSubstring(`"priv":`))
+
+		token, sig := issue()
+		Expect(header(sig)).To(Equal([]string{"ML-DSA-65", "ml"}))
+		Expect(valid(token)).To(BeTrue())
 	})
 
 	It("refuses a signing key that is not in the key set", func() {
