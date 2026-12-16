@@ -1,10 +1,10 @@
 module github.com/naveego/vault-jose-plugin
 
-go 1.25.7
+go 1.27.0
 
 require (
 	github.com/fatih/structs v1.1.0
-	github.com/go-jose/go-jose/v4 v4.1.4
+	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/google/uuid v1.6.0
 	github.com/hashicorp/vault/api v1.23.0
 	github.com/hashicorp/vault/sdk v0.25.1

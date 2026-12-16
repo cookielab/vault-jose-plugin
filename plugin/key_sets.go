@@ -6,6 +6,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
@@ -230,6 +231,10 @@ func KeygenSig(alg jose.SignatureAlgorithm, bits int) (crypto.PublicKey, crypto.
 		if bits != 0 && bits != keylen[alg] {
 			return nil, nil, errors.New("this `alg` does not support arbitrary key length")
 		}
+	case jose.MLDSA44, jose.MLDSA65, jose.MLDSA87:
+		if bits != 0 {
+			return nil, nil, errors.New("this `alg` does not support arbitrary key length")
+		}
 	case jose.RS256, jose.RS384, jose.RS512, jose.PS256, jose.PS384, jose.PS512:
 		if bits == 0 {
 			bits = 2048
@@ -254,6 +259,17 @@ func KeygenSig(alg jose.SignatureAlgorithm, bits int) (crypto.PublicKey, crypto.
 	case jose.EdDSA:
 		pub, key, err := ed25519.GenerateKey(rand.Reader)
 		return pub, key, err
+	case jose.MLDSA44, jose.MLDSA65, jose.MLDSA87:
+		params := map[jose.SignatureAlgorithm]mldsa.Parameters{
+			jose.MLDSA44: mldsa.MLDSA44(),
+			jose.MLDSA65: mldsa.MLDSA65(),
+			jose.MLDSA87: mldsa.MLDSA87(),
+		}
+		key, err := mldsa.GenerateKey(params[alg])
+		if err != nil {
+			return nil, nil, err
+		}
+		return key.PublicKey(), key, nil
 	case jose.RS256, jose.RS384, jose.RS512, jose.PS256, jose.PS384, jose.PS512:
 		key, err := rsa.GenerateKey(rand.Reader, bits)
 		return key.Public(), key, err
